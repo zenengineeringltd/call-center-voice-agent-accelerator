@@ -14,7 +14,7 @@ from azure.communication.callautomation.aio import CallAutomationClient
 from azure.eventgrid import EventGridEvent, SystemEventNames
 from quart import Response
 
-from . import ooh_escalation, ooh_recording
+from . import ooh_escalation, ooh_operator, ooh_recording
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +109,10 @@ class AcsEventHandler:
                 logger.info(
                     "Answered call for connection id: %s", result.call_connection_id
                 )
+                # Note the caller's number against this connection so the
+                # "press a key for a person" hatch can arm DTMF on their leg once
+                # the call connects. No-op unless the hatch is configured.
+                ooh_operator.remember_caller(result.call_connection_id, caller_id)
                 return Response(status=200)
 
         return Response(status=400)
@@ -122,6 +126,12 @@ class AcsEventHandler:
                 # handled it (play the prompt / read the keypress / redial) and we
                 # skip the inbound-call handling below.
                 if await ooh_escalation.handle_callback_event(event):
+                    continue
+                # The inbound "press a key for a person" hatch owns the caller's
+                # DTMF tone events and the transfer outcome for the inbound call.
+                # It leaves CallConnected / CallDisconnected to fall through so the
+                # recording + normal lifecycle handling below still runs.
+                if await ooh_operator.handle_callback_event(self.acs_client, event):
                     continue
                 event_data = event["data"]
                 call_connection_id = event_data["callConnectionId"]
@@ -154,6 +164,10 @@ class AcsEventHandler:
                     # ooh_escalation.handle_callback_event (which `continue`s).
                     # Best-effort: start() swallows its own errors.
                     await ooh_recording.start(call_connection_id)
+
+                    # Arm the "press a key for a person" escape hatch on the
+                    # caller's leg. No-op unless OOH_OPERATOR_NUMBER is configured.
+                    await ooh_operator.arm(self.acs_client, call_connection_id)
 
                 elif event["type"] == "Microsoft.Communication.MediaStreamingStarted":
                     update = event_data["mediaStreamingUpdate"]

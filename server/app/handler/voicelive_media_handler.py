@@ -187,7 +187,19 @@ Important rules:
 - Don't give technical advice or talk them through fixing anything — just capture and pass it on.
 - Don't make anything up. If something's unclear, ask a short follow-up. If they genuinely can't give a callback number, still log the call with what you have.
 - Read EVERY number back digit by digit — phone, postcode and PO number alike: say "two, one, four, three", never "two thousand one hundred and forty-three".
-- Keep it short — you're taking a message and reassuring them an engineer is coming, not having a long chat.""",
+- Keep it short — you're taking a message and reassuring them an engineer is coming, not having a long chat.""" + (
+                # While the AI line is being trialled, the caller can bail out to a
+                # human by pressing a key. The transfer itself is handled out-of-band
+                # by the ACS layer (ooh_operator) — this line just makes the agent
+                # TELL the caller about it, and only when the hatch is switched on
+                # (OOH_OPERATOR_NUMBER set).
+                "\n- IMPORTANT: the caller can press {k} on their phone at any time to be put "
+                "straight through to a person. Let them know this near the start (e.g. \"…or "
+                "press {k} at any time to speak to someone\"), and if they ever sound distressed, "
+                "confused, or ask for a human, remind them they can press {k}.".format(
+                    k=os.getenv("OOH_OPERATOR_KEY", "0"))
+                if os.getenv("OOH_OPERATOR_NUMBER") else ""
+            ),
             tools=[RAISE_CALLOUT_TOOL],
             tool_choice=ToolChoiceLiteral.AUTO,
             turn_detection=AzureSemanticVad(),
