@@ -21,6 +21,7 @@ from azure.identity.aio import ManagedIdentityCredential
 from azure.ai.voicelive.aio import connect as voicelive_connect
 from azure.ai.voicelive.models import (
     AudioEchoCancellation,
+    AudioInputTranscriptionOptions,
     AudioNoiseReduction,
     AzureSemanticVad,
     AzureStandardVoice,
@@ -169,10 +170,10 @@ How to handle the call:
 - Open with: "You've reached Zen Engineering's out-of-hours line. Can I take some details and get an engineer onto it?"
 - Speak in plain UK English. Be calm, brief and reassuring — the caller may be stressed. Ask one thing at a time.
 - Find out, roughly in this order:
-  1. What's wrong — let them describe the fault in their own words.
+  1. What's wrong — let them describe the fault in their own words, then confirm which system it is in plain terms: a fire alarm, emergency lighting, an intruder/burglar alarm, access control/door entry, or something else. Say the category back so a mis-hearing can be corrected ("so that's the emergency lighting — is that right?"), and when you log it, lead with that system then their words (e.g. "Emergency lighting — flashing on the panel and beeping").
   2. The site — ask in two short steps, not one run-on question:
      (a) The site name: "What's the name of the site or company?" Confirm it once; if they correct you, use their version. Put it in `site`.
-     (b) Then the postcode on its own: "And what's the postcode there?" If they use the phonetic alphabet (Alpha, Bravo, Charlie…), convert it to the letters. Read it back ONCE to confirm — phonetically is fine ("Hotel, Golf, one, five, Delta, Golf") — and if they correct it use their version, then move on. Do NOT keep re-confirming. Put it in `postcode`, not `site`.
+     (b) Then the postcode on its own: "And what's the postcode there?" If they use the phonetic alphabet (Alpha, Bravo, Charlie…), convert it to the letters. ALWAYS read the postcode back once using the phonetic alphabet for the letters ("that's Lima, Sierra, two, seven — eight, Juliet, Tango") — spelling the letters out this way is exactly what lets the caller catch a mis-heard letter, so never skip it or read the letters plainly. If they correct it, use their version, then move on. Do NOT keep re-confirming. Put it in `postcode`, not `site`.
   3. A phone number to call them back on — read it back once, digit by digit ("zero, seven, seven, zero, zero…"), never as whole numbers like "seven hundred"; if they correct a digit, use it.
   4. Their name.
   5. A purchase order (PO) number, if they have one — ask "Do you have a purchase order number for this?" Don't push if they don't. Read it back digit by digit to confirm. Put it in `reference`.
@@ -194,6 +195,25 @@ Important rules:
             output_audio_format=self.output_audio_format,
             input_audio_noise_reduction=AudioNoiseReduction(type="azure_deep_noise_suppression"),
             input_audio_echo_cancellation=AudioEchoCancellation(),
+            # Pin the caller-side transcription: without this it runs on Voice
+            # Live defaults with no language lock, so short answers drift to other
+            # languages ("Ja", "pas toi") and UK names/postcodes get mangled.
+            # gpt-4o-transcribe is the high-accuracy model; language="en" stops the
+            # drift; the phrase list biases recognition toward our domain so e.g.
+            # "emergency lighting" stops coming through as "mercy lighting".
+            input_audio_transcription=AudioInputTranscriptionOptions(
+                model="gpt-4o-transcribe",
+                language="en",
+                phrase_list=[
+                    "fire alarm", "emergency lighting", "intruder alarm",
+                    "access control", "door entry", "intercom", "CCTV",
+                    "nurse call", "disabled refuge", "control panel", "panel",
+                    "sounder", "call point", "smoke detector", "heat detector",
+                    "detector", "zone", "fault", "mains fault", "battery fault",
+                    "earth fault", "false alarm", "activation", "engineer",
+                    "out of hours", "callout", "postcode",
+                ],
+            ),
             voice=AzureStandardVoice(name="en-GB-SoniaNeural", temperature=0.8),
         )
 
